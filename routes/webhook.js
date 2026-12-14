@@ -53,6 +53,22 @@ router.post("/", (req, res) => {
       return res.sendStatus(200);
     }
 
+    // Only reply to real user messages (ignore system/reaction/unknown events)
+    if (!["text", "interactive", "button"].includes(message.type)) {
+      console.log(`⏭️ Ignoring non-chat message type: ${message.type}`);
+      return res.sendStatus(200);
+    }
+
+    // Ignore stale Meta retries older than 5 minutes (e.g. after server restart)
+    const msgTimestamp = Number(message.timestamp);
+    if (msgTimestamp) {
+      const ageSeconds = Math.floor(Date.now() / 1000) - msgTimestamp;
+      if (ageSeconds > 300) {
+        console.log(`⏭️ Ignoring stale retried message (${ageSeconds}s old): ${message.id}`);
+        return res.sendStatus(200);
+      }
+    }
+
     // Deduplicate retries by message.id
     if (!trackMessageId(message.id)) {
       console.log(`⏭️ Duplicate message ignored: ${message.id}`);
