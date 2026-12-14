@@ -45,25 +45,35 @@ async function uploadLocalMedia(filename) {
 
   const filePath = path.join(process.cwd(), "media", filename);
   const buffer = fs.readFileSync(filePath);
-  const form = new FormData();
-  form.append("messaging_product", "whatsapp");
-  form.append("type", "image/png");
-  form.append("file", new Blob([buffer], { type: "image/png" }), filename);
 
-  const response = await axios.post(WHATSAPP_MEDIA_URL, form, {
-    headers: {
-      Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`,
-    },
-  });
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("type", "image/png");
+    form.append("file", new Blob([buffer], { type: "image/png" }), filename);
 
-  const mediaId = response.data?.id;
-  if (!mediaId) {
-    throw new Error(`Failed to obtain media ID for ${filename}`);
+    try {
+      const response = await axios.post(WHATSAPP_MEDIA_URL, form, {
+        headers: {
+          Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`,
+        },
+      });
+
+      const mediaId = response.data?.id;
+      if (!mediaId) {
+        throw new Error(`Failed to obtain media ID for ${filename}`);
+      }
+
+      mediaIdCache.set(filename, mediaId);
+      console.log(`🖼️ Uploaded ${filename} -> Media ID: ${mediaId}`);
+      return mediaId;
+    } catch (err) {
+      if (attempt === 2 || (err.response?.status && err.response.status < 500)) {
+        throw err;
+      }
+      console.warn(`⚠️ Retrying media upload for ${filename}...`);
+    }
   }
-
-  mediaIdCache.set(filename, mediaId);
-  console.log(`🖼️ Uploaded ${filename} -> Media ID: ${mediaId}`);
-  return mediaId;
 }
 
 /**
@@ -134,9 +144,10 @@ async function sendMostechServicesCarousel(to) {
     `🌐 Discover more: https://mostech.ae/`,
   ].join("\n");
 
-  const mediaIds = await Promise.all(
-    MOSTECH_CARDS.map((card) => uploadLocalMedia(card.file))
-  );
+  const mediaIds = [];
+  for (const card of MOSTECH_CARDS) {
+    mediaIds.push(await uploadLocalMedia(card.file));
+  }
 
   const cards = MOSTECH_CARDS.map((card, index) => ({
     card_index: index,

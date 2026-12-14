@@ -19,6 +19,7 @@ router.get("/", (req, res) => {
 // Incoming WhatsApp events
 router.post("/", async (req, res) => {
   try {
+    console.log("🔥 POST /webhook received:", JSON.stringify(req.body));
     const value = req.body.entry?.[0]?.changes?.[0]?.value;
 
     const statusUpdate = value?.statuses?.[0];
@@ -33,7 +34,7 @@ router.post("/", async (req, res) => {
     }
 
     const message = value?.messages?.[0];
-    if (!message) {
+    if (!message || message.type === "unsupported") {
       return res.sendStatus(200);
     }
 
