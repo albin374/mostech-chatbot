@@ -2,6 +2,21 @@ const express = require("express");
 const router = express.Router();
 const { sendMostechServicesCarousel } = require("../services/whatsapp");
 
+// Track processed WhatsApp message IDs to prevent duplicate replies on Meta retries
+const processedMessageIds = new Set();
+
+function trackMessageId(id) {
+  if (!id) return true;
+  if (processedMessageIds.has(id)) return false;
+
+  processedMessageIds.add(id);
+  if (processedMessageIds.size > 1000) {
+    const oldest = processedMessageIds.values().next().value;
+    processedMessageIds.delete(oldest);
+  }
+  return true;
+}
+
 // Verification
 router.get("/", (req, res) => {
   const mode = req.query["hub.mode"];
@@ -17,7 +32,7 @@ router.get("/", (req, res) => {
 });
 
 // Incoming WhatsApp events
-router.post("/", async (req, res) => {
+router.post("/", (req, res) => {
   try {
     console.log("🔥 POST /webhook received:", JSON.stringify(req.body));
     const value = req.body.entry?.[0]?.changes?.[0]?.value;
@@ -38,15 +53,26 @@ router.post("/", async (req, res) => {
       return res.sendStatus(200);
     }
 
+    // Deduplicate retries by message.id
+    if (!trackMessageId(message.id)) {
+      console.log(`⏭️ Duplicate message ignored: ${message.id}`);
+      return res.sendStatus(200);
+    }
+
+    // Acknowledge Meta immediately so it doesn't time out and retry
+    res.sendStatus(200);
+
     const from = message.from;
     console.log(`📩 Incoming message from ${from}`);
 
-    await sendMostechServicesCarousel(from);
-
-    return res.sendStatus(200);
+    sendMostechServicesCarousel(from).catch((err) => {
+      console.error("❌ Failed to send carousel:", err.message);
+    });
   } catch (err) {
     console.error("❌ Webhook Error:", err);
-    return res.sendStatus(500);
+    if (!res.headersSent) {
+      return res.sendStatus(500);
+    }
   }
 });
 
