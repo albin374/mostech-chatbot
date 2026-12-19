@@ -2,8 +2,12 @@
   "name": "whatsapp-business-chatbot",
   "version": "1.0.0",
   "main": "server.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "start": "node server.js",
+    "render-build": "npm install && npm install --prefix dashboard/client && npm run build --prefix dashboard/client",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
@@ -18,7 +22,9 @@
     "multer": "^2.2.0",
     "mysql2": "^3.23.3",
     "openai": "^7.1.0",
-    "pdfkit": "^0.21.0"
+    "pdfkit": "^0.21.0",
+    "socket.io": "^4.8.1",
+    "whatsapp-business-chatbot": "file:"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"

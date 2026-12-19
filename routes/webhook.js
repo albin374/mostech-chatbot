@@ -1,6 +1,17 @@
 const express = require("express");
+const axios = require("axios");
 const router = express.Router();
-const { sendMostechServicesCarousel } = require("../services/whatsapp");
+const {
+  sendMostechServicesCarousel,
+  MOSTECH_CARDS,
+  MOSTECH_INTRO_BODY,
+} = require("../services/whatsapp");
+
+const DASHBOARD_URL = process.env.DASHBOARD_URL || `http://localhost:${process.env.PORT || 3000}`;
+
+function forwardToDashboard(path, payload) {
+  axios.post(`${DASHBOARD_URL}${path}`, payload, { timeout: 2000 }).catch(() => {});
+}
 
 // Track processed WhatsApp message IDs to prevent duplicate replies on Meta retries
 const processedMessageIds = new Set();
@@ -39,6 +50,7 @@ router.post("/", (req, res) => {
 
     const statusUpdate = value?.statuses?.[0];
     if (statusUpdate) {
+      forwardToDashboard("/api/log-webhook", req.body);
       if (statusUpdate.status === "failed") {
         console.error(
           "❌ WhatsApp Delivery Failed:",
@@ -78,12 +90,34 @@ router.post("/", (req, res) => {
     // Acknowledge Meta immediately so it doesn't time out and retry
     res.sendStatus(200);
 
+    // Forward incoming message to dashboard (non-blocking)
+    forwardToDashboard("/api/log-webhook", req.body);
+
     const from = message.from;
     console.log(`📩 Incoming message from ${from}`);
 
-    sendMostechServicesCarousel(from).catch((err) => {
-      console.error("❌ Failed to send carousel:", err.message);
-    });
+    sendMostechServicesCarousel(from)
+      .then((data) => {
+        const waMessageId = data?.messages?.[0]?.id || null;
+        const carouselPayload = JSON.stringify({
+          intro: MOSTECH_INTRO_BODY,
+          cards: MOSTECH_CARDS.map((card) => ({
+            image: `/media/${encodeURIComponent(card.file)}`,
+            body: card.body,
+            ctaText: "Discover More",
+            ctaUrl: "https://mostech.ae/",
+          })),
+        });
+        forwardToDashboard("/api/log-bot-reply", {
+          phone: from,
+          waMessageId,
+          type: "carousel",
+          body: carouselPayload,
+        });
+      })
+      .catch((err) => {
+        console.error("❌ Failed to send carousel:", err.message);
+      });
   } catch (err) {
     console.error("❌ Webhook Error:", err);
     if (!res.headersSent) {

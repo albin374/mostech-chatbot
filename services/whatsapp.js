@@ -132,17 +132,19 @@ const MOSTECH_CARDS = [
   },
 ];
 
+const MOSTECH_INTRO_BODY = [
+  `Discover *MOSTECH*, your trusted technology partner in the UAE, committed to delivering innovative digital solutions that help businesses grow, evolve, and succeed in today's competitive digital landscape.`,
+  ``,
+  `From building a strong digital presence to developing advanced technology solutions, we combine creativity, expertise, and innovation to deliver customized solutions that meet your unique business needs.`,
+  ``,
+  `🌐 Discover more: https://mostech.ae/`,
+].join("\n");
+
 /**
  * Send a 5-card interactive WhatsApp carousel showcasing MOSTECH services.
  */
 async function sendMostechServicesCarousel(to) {
-  const introBody = [
-    `Discover *MOSTECH*, your trusted technology partner in the UAE, committed to delivering innovative digital solutions that help businesses grow, evolve, and succeed in today's competitive digital landscape.`,
-    ``,
-    `From building a strong digital presence to developing advanced technology solutions, we combine creativity, expertise, and innovation to deliver customized solutions that meet your unique business needs.`,
-    ``,
-    `🌐 Discover more: https://mostech.ae/`,
-  ].join("\n");
+  const introBody = MOSTECH_INTRO_BODY;
 
   const mediaIds = [];
   for (const card of MOSTECH_CARDS) {
@@ -191,4 +193,6 @@ module.exports = {
   sendTextMessage,
   sendMostechWelcomeMessage,
   sendMostechServicesCarousel,
+  MOSTECH_CARDS,
+  MOSTECH_INTRO_BODY,
 };
