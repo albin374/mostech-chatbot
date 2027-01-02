@@ -12,6 +12,7 @@ import {
   MessageSquare,
   Phone,
   Plus,
+  RefreshCw,
   Send,
   ShoppingBag,
   Trash2,
@@ -78,12 +79,14 @@ export default function CreateMetaTemplate({
   templates = [],
   conversations = [],
   onSubmitTemplate,
+  onSyncTemplates,
   onSendTemplate,
   onDeleteTemplate,
 }) {
   const [step, setStep] = useState(1);
   const [showPreview, setShowPreview] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [sendTargetTpl, setSendTargetTpl] = useState(null);
   const [sendPhone, setSendPhone] = useState("");
   const [sendName, setSendName] = useState("");
@@ -1699,18 +1702,59 @@ export default function CreateMetaTemplate({
       </div>
 
       {/* Saved / Submitted Templates List */}
-      {templates.length > 0 && (
+      <div
+        style={{
+          background: "#11191d",
+          border: "1px solid var(--border-subtle)",
+          borderRadius: 12,
+          padding: 16,
+        }}
+      >
         <div
           style={{
-            background: "#11191d",
-            border: "1px solid var(--border-subtle)",
-            borderRadius: 12,
-            padding: 16,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 12,
+            marginBottom: templates.length > 0 ? 10 : 0,
+            flexWrap: "wrap",
           }}
         >
-          <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 10 }}>
+          <div style={{ fontWeight: 600, fontSize: 14 }}>
             Created Templates ({templates.length})
           </div>
+          {onSyncTemplates && (
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={async () => {
+                setSyncing(true);
+                try {
+                  await onSyncTemplates();
+                } finally {
+                  setSyncing(false);
+                }
+              }}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "6px 12px",
+                borderRadius: 8,
+                border: "1px solid rgba(0,168,120,0.45)",
+                background: "rgba(0,168,120,0.12)",
+                color: "#00a878",
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: syncing ? "wait" : "pointer",
+              }}
+            >
+              <RefreshCw size={13} />
+              <span>{syncing ? "Syncing..." : "Sync from Meta"}</span>
+            </button>
+          )}
+        </div>
+        {templates.length > 0 && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 10 }}>
             {templates.map((t) => (
               <div
@@ -1793,8 +1837,8 @@ export default function CreateMetaTemplate({
               </div>
             ))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {sendTargetTpl && (
         <div

@@ -490,8 +490,110 @@ async function sendWhatsAppCtaUrl({
   }
 }
 
+async function sendMetaTemplate({
+  to,
+  name,
+  language = "en",
+  headerType = "NONE",
+  headerValue = "",
+  bodyText = "",
+  buttons = [],
+  variables = {},
+}) {
+  const token = process.env.WHATSAPP_TOKEN;
+  const phoneNumberId = process.env.PHONE_NUMBER_ID;
+
+  let resolvedBody = String(bodyText || "");
+  for (const [k, v] of Object.entries(variables || {})) {
+    resolvedBody = resolvedBody.split(k).join(String(v || k));
+  }
+
+  if (!token || !phoneNumberId || !name) {
+    return { deliveredViaMeta: false, error: "Missing token, phoneNumberId, or template name" };
+  }
+
+  const components = [];
+  if (headerType === "IMAGE" && String(headerValue || "").trim()) {
+    try {
+      const headerImage = await resolveImageMedia(headerValue.trim());
+      if (headerImage) {
+        components.push({
+          type: "header",
+          parameters: [{ type: "image", image: headerImage }],
+        });
+      }
+    } catch (err) {
+      return { deliveredViaMeta: false, error: `Image upload failed: ${err.message}` };
+    }
+  }
+
+  const varMatches = [...new Set(String(bodyText).match(/\{\{\d+\}\}/g) || [])].sort(
+    (a, b) => Number(a.replace(/\D/g, "")) - Number(b.replace(/\D/g, ""))
+  );
+  if (varMatches.length > 0) {
+    components.push({
+      type: "body",
+      parameters: varMatches.map((v) => ({
+        type: "text",
+        text: String((variables || {})[v] || v),
+      })),
+    });
+  }
+
+  const quickReplies = (buttons || []).filter((b) => b.type === "QUICK_REPLY" && b.text);
+  quickReplies.forEach((b, idx) => {
+    if (b.targetTemplateId) {
+      const payload =
+        b.targetTemplateId === "builtin:mostech_services"
+          ? `tpl_builtin_mostech_services_${idx}_${Date.now()}`
+          : `tpl_send_${b.targetTemplateId}_${idx}_${Date.now()}`;
+      components.push({
+        type: "button",
+        sub_type: "quick_reply",
+        index: String(idx),
+        parameters: [{ type: "payload", payload }],
+      });
+    }
+  });
+
+  try {
+    const response = await axios.post(
+      `https://graph.facebook.com/v21.0/${phoneNumberId}/messages`,
+      {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: normalizePhone(to),
+        type: "template",
+        template: {
+          name,
+          language: { code: language || "en" },
+          ...(components.length > 0 ? { components } : {}),
+        },
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        timeout: 15000,
+      }
+    );
+    const waMessageId = response.data?.messages?.[0]?.id || `meta_${Date.now()}`;
+    return { deliveredViaMeta: true, waMessageId, resolvedBody, viaTemplate: true };
+  } catch (err) {
+    const metaErr =
+      err.response?.data?.error?.error_user_msg ||
+      err.response?.data?.error?.message ||
+      err.message;
+    return { deliveredViaMeta: false, resolvedBody, error: metaErr };
+  }
+}
+
 async function sendInteractiveTemplate({
   to,
+  templateName = "",
+  language = "en",
+  metaTemplateId = null,
   headerType = "NONE",
   headerValue = "",
   bodyText = "",
@@ -499,6 +601,23 @@ async function sendInteractiveTemplate({
   buttons = [],
   variables = {},
 }) {
+  // Try official Meta template first (works outside 24h window / for new contacts)
+  if (templateName) {
+    const tplRes = await sendMetaTemplate({
+      to,
+      name: templateName,
+      language,
+      headerType,
+      headerValue,
+      bodyText,
+      buttons,
+      variables,
+    });
+    if (tplRes.deliveredViaMeta) {
+      return tplRes;
+    }
+    console.warn(`[WhatsApp] Meta template "${templateName}" send failed (${tplRes.error}), falling back to session message`);
+  }
   const token = process.env.WHATSAPP_TOKEN;
   const phoneNumberId = process.env.PHONE_NUMBER_ID;
 
@@ -804,6 +923,30 @@ async function sendInteractiveCarousel({
   }
 }
 
+async function fetchMetaTemplates() {
+  const token = process.env.WHATSAPP_TOKEN;
+  const wabaId = process.env.WABA_ID;
+  if (!token || !wabaId) {
+    return { ok: false, error: "Missing WHATSAPP_TOKEN or WABA_ID", templates: [] };
+  }
+  try {
+    const response = await axios.get(
+      `https://graph.facebook.com/v21.0/${wabaId}/message_templates?limit=100`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        timeout: 15000,
+      }
+    );
+    return { ok: true, templates: response.data?.data || [] };
+  } catch (err) {
+    const metaErr =
+      err.response?.data?.error?.error_user_msg ||
+      err.response?.data?.error?.message ||
+      err.message;
+    return { ok: false, error: metaErr, templates: [] };
+  }
+}
+
 module.exports = {
   sendWhatsAppText,
   buildMetaFlowJson,
@@ -811,6 +954,7 @@ module.exports = {
   sendWhatsAppFlow,
   sendWhatsAppCtaUrl,
   submitMetaTemplate,
+  fetchMetaTemplates,
   sendInteractiveTemplate,
   sendInteractiveCarousel,
 };

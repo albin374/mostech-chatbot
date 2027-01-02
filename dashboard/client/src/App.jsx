@@ -585,6 +585,22 @@ export default function App() {
           <CreateMetaTemplate
             templates={templates}
             conversations={conversations}
+            onSyncTemplates={async () => {
+              const res = await fetch("/api/templates/sync", { method: "POST" });
+              let data = {};
+              try {
+                data = await res.json();
+              } catch {
+                showToast("Sync failed — invalid server response");
+                return false;
+              }
+              if (!res.ok) {
+                showToast(data.error || "Failed to sync templates from Meta");
+                return false;
+              }
+              showToast(`Synced ${data.syncedCount} template(s) from Meta`);
+              return true;
+            }}
             onSubmitTemplate={async (payload) => {
               const res = await fetch("/api/templates", {
                 method: "POST",

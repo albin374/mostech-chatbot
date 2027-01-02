@@ -102,7 +102,10 @@ router.post("/", (req, res) => {
     console.log(`📩 Incoming message from ${from}`);
 
     // If user tapped a Quick Reply button linked to a saved Template or Carousel, send it
-    const buttonReplyId = message.interactive?.button_reply?.id || "";
+    const buttonReplyId =
+      message.interactive?.button_reply?.id ||
+      message.button?.payload ||
+      "";
     const tplMatch = String(buttonReplyId).match(/^tpl_send_(\d+)_/);
     if (tplMatch) {
       const targetTpl = db.getTemplateById(Number(tplMatch[1]));
@@ -118,6 +121,9 @@ router.post("/", (req, res) => {
             })
           : sendInteractiveTemplate({
               to: from,
+              templateName: targetTpl.name,
+              language: targetTpl.language,
+              metaTemplateId: targetTpl.meta_template_id,
               headerType: targetTpl.header_type,
               headerValue: targetTpl.header_value,
               bodyText: targetTpl.body_text,

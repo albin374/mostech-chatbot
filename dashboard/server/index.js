@@ -15,6 +15,7 @@ const {
   sendWhatsAppFlow,
   sendWhatsAppCtaUrl,
   submitMetaTemplate,
+  fetchMetaTemplates,
   sendInteractiveTemplate,
   sendInteractiveCarousel,
 } = require("./whatsapp");
@@ -382,6 +383,21 @@ app.get("/api/templates", (_req, res) => {
   res.json(db.listTemplates());
 });
 
+app.post("/api/templates/sync", async (_req, res) => {
+  const result = await fetchMetaTemplates();
+  if (!result.ok) {
+    return res.status(502).json({ error: result.error || "Failed to fetch Meta templates" });
+  }
+  let syncedCount = 0;
+  for (const t of result.templates) {
+    const saved = db.upsertTemplateFromMeta(t);
+    if (saved) syncedCount++;
+  }
+  const templates = db.listTemplates();
+  io.emit("templates:updated", templates);
+  res.json({ syncedCount, templates });
+});
+
 app.post("/api/templates", async (req, res) => {
   const rawName = String(req.body?.name || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
   const bodyText = String(req.body?.bodyText || "").trim();
@@ -463,6 +479,9 @@ app.post("/api/templates/:id/send", async (req, res) => {
       })
     : await sendInteractiveTemplate({
         to: phone,
+        templateName: tpl.name,
+        language: tpl.language,
+        metaTemplateId: tpl.meta_template_id,
         headerType: tpl.header_type,
         headerValue: tpl.header_value,
         bodyText: tpl.body_text,
@@ -597,6 +616,9 @@ app.post("/api/campaigns/send", async (req, res) => {
           })
         : await sendInteractiveTemplate({
             to: r.phone,
+            templateName: tpl.name,
+            language: tpl.language,
+            metaTemplateId: tpl.meta_template_id,
             headerType: tpl.header_type,
             headerValue: tpl.header_value,
             bodyText: tpl.body_text,

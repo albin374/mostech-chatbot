@@ -489,6 +489,57 @@ function createTemplate({
   };
 }
 
+function upsertTemplateFromMeta(metaTpl) {
+  const name = String(metaTpl?.name || "").trim();
+  const language = String(metaTpl?.language || "en").trim();
+  if (!name) return null;
+
+  const existing = db
+    .prepare(
+      "SELECT * FROM meta_templates WHERE meta_template_id = ? OR (name = ? AND language = ?)"
+    )
+    .get(metaTpl.id || "", name, language);
+
+  if (existing) {
+    db.prepare(
+      "UPDATE meta_templates SET meta_template_id = ?, status = ? WHERE id = ?"
+    ).run(metaTpl.id || existing.meta_template_id, metaTpl.status || existing.status, existing.id);
+    return getTemplateById(existing.id);
+  }
+
+  const comps = Array.isArray(metaTpl.components) ? metaTpl.components : [];
+  const headerComp = comps.find((c) => c.type === "HEADER");
+  const bodyComp = comps.find((c) => c.type === "BODY");
+  const footerComp = comps.find((c) => c.type === "FOOTER");
+  const buttonsComp = comps.find((c) => c.type === "BUTTONS");
+
+  const headerType = headerComp?.format || "NONE";
+  const headerValue = headerType === "TEXT" ? headerComp?.text || "" : "";
+  const bodyText = bodyComp?.text || "";
+  const footerText = footerComp?.text || "";
+  const buttons = (buttonsComp?.buttons || []).map((b) => ({
+    type: b.type || "QUICK_REPLY",
+    text: b.text || "",
+    value: b.url || b.phone_number || "",
+  }));
+
+  return createTemplate({
+    name,
+    templateType: "standard",
+    language,
+    category: metaTpl.category || "UTILITY",
+    headerType,
+    headerValue,
+    bodyText,
+    footerText,
+    buttons,
+    cards: [],
+    variables: {},
+    metaTemplateId: metaTpl.id || null,
+    status: metaTpl.status || "APPROVED",
+  });
+}
+
 function deleteTemplate(id) {
   db.prepare("DELETE FROM meta_templates WHERE id = ?").run(id);
 }
@@ -577,6 +628,7 @@ module.exports = {
   listTemplates,
   getTemplateById,
   createTemplate,
+  upsertTemplateFromMeta,
   deleteTemplate,
   listContacts,
   listCampaigns,
