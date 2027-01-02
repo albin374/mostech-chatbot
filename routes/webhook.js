@@ -6,6 +6,11 @@ const {
   MOSTECH_CARDS,
   MOSTECH_INTRO_BODY,
 } = require("../services/whatsapp");
+const db = require("../dashboard/server/db");
+const {
+  sendInteractiveTemplate,
+  sendInteractiveCarousel,
+} = require("../dashboard/server/whatsapp");
 
 const DASHBOARD_URL = process.env.DASHBOARD_URL || `http://localhost:${process.env.PORT || 3000}`;
 
@@ -95,6 +100,63 @@ router.post("/", (req, res) => {
 
     const from = message.from;
     console.log(`📩 Incoming message from ${from}`);
+
+    // If user tapped a Quick Reply button linked to a saved Template or Carousel, send it
+    const buttonReplyId = message.interactive?.button_reply?.id || "";
+    const tplMatch = String(buttonReplyId).match(/^tpl_send_(\d+)_/);
+    if (tplMatch) {
+      const targetTpl = db.getTemplateById(Number(tplMatch[1]));
+      if (targetTpl) {
+        const isCarousel =
+          targetTpl.template_type === "carousel" && (targetTpl.cards || []).length >= 2;
+        const sendPromise = isCarousel
+          ? sendInteractiveCarousel({
+              to: from,
+              bodyText: targetTpl.body_text,
+              cards: targetTpl.cards,
+              variables: targetTpl.variables,
+            })
+          : sendInteractiveTemplate({
+              to: from,
+              headerType: targetTpl.header_type,
+              headerValue: targetTpl.header_value,
+              bodyText: targetTpl.body_text,
+              footerText: targetTpl.footer_text,
+              buttons: targetTpl.buttons,
+              variables: targetTpl.variables,
+            });
+
+        sendPromise
+          .then((result) => {
+            if (!result.deliveredViaMeta) {
+              console.error("❌ Failed to send linked template:", result.error);
+              return;
+            }
+            const loggedBody = isCarousel
+              ? JSON.stringify({
+                  intro: result.resolvedBody || targetTpl.body_text,
+                  cards: targetTpl.cards.map((c) => ({
+                    image: c.imageUrl,
+                    body: c.body,
+                    ctaText: c.buttons?.[0]?.text || "Discover More",
+                    ctaUrl: c.buttons?.[0]?.value || "https://mostech.ae/",
+                  })),
+                })
+              : result.resolvedBody || targetTpl.body_text;
+
+            forwardToDashboard("/api/log-bot-reply", {
+              phone: from,
+              waMessageId: result.waMessageId,
+              type: isCarousel ? "carousel" : "interactive",
+              body: loggedBody,
+            });
+          })
+          .catch((err) => {
+            console.error("❌ Failed to send linked template:", err.message);
+          });
+        return;
+      }
+    }
 
     sendMostechServicesCarousel(from)
       .then((data) => {

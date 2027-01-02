@@ -622,7 +622,10 @@ app.post("/api/campaigns/send", async (req, res) => {
     }
 
     if (sendResult.deliveredViaMeta) sentCount++;
-    else failedCount++;
+    else {
+      failedCount++;
+      console.error(`[Campaign] Failed to send to ${r.phone}:`, sendResult.error);
+    }
 
     const savedMsg = db.addMessage({
       conversationId: r.conversation_id,

@@ -59,8 +59,8 @@ function seedIfEmpty() {
 
   const contactsData = [
     {
-      phone: "+918590301089",
-      name: "Albin Alosious",
+      phone: "+971500000001",
+      name: "Sample Customer",
       color: "#e04f44",
       unread: 0,
       bot: 1,

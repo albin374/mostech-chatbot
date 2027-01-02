@@ -132,8 +132,8 @@ export default function App() {
   const [toast, setToast] = useState(null);
 
   // Simulator form state (in Info drawer or New Chat modal)
-  const [simPhone, setSimPhone] = useState("+918590301089");
-  const [simName, setSimName] = useState("Albin Alosious");
+  const [simPhone, setSimPhone] = useState("");
+  const [simName, setSimName] = useState("");
   const [simText, setSimText] = useState("");
 
   const messagesEndRef = useRef(null);
@@ -1504,7 +1504,7 @@ export default function App() {
               <input
                 value={simPhone}
                 onChange={(e) => setSimPhone(e.target.value)}
-                placeholder="Phone (e.g. +918590301089)"
+                placeholder="Phone (e.g. +971501234567)"
                 style={inputStyle}
               />
               <input

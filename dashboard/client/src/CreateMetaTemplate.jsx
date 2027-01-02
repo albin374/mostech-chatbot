@@ -98,13 +98,12 @@ export default function CreateMetaTemplate({
   const [headerValue, setHeaderValue] = useState("");
   const [headerPreviewUrl, setHeaderPreviewUrl] = useState("");
   const fileInputRef = useRef(null);
-  const [bodyText, setBodyText] = useState(
-    "Hello {{1}}, thank you for contacting MOSTECH! Your request {{2}} has been received."
-  );
+  const [bodyText, setBodyText] = useState("");
   const [footerText, setFooterText] = useState("MOSTECH UAE • https://mostech.ae");
   const [buttons, setButtons] = useState([]);
   const [buttonMode, setButtonMode] = useState("NONE"); // "NONE" | "QUICK_REPLY" | "CTA"
   const [draftBtnText, setDraftBtnText] = useState("");
+  const [draftBtnTargetId, setDraftBtnTargetId] = useState("");
   const [draftCtaType, setDraftCtaType] = useState("URL");
   const [draftCtaValue, setDraftCtaValue] = useState("https://mostech.ae/");
   const [cards, setCards] = useState([
@@ -123,10 +122,7 @@ export default function CreateMetaTemplate({
       buttons: [{ type: "URL", text: "Discover More", value: "https://mostech.ae/" }],
     },
   ]);
-  const [variables, setVariables] = useState({
-    "{{1}}": "Albin",
-    "{{2}}": "#MT-1024",
-  });
+  const [variables, setVariables] = useState({});
 
   const activeSteps = templateType === "carousel" ? CAROUSEL_STEPS : STANDARD_STEPS;
   const currentStepKey = activeSteps[step - 1]?.key || "basic";
@@ -541,8 +537,33 @@ export default function CreateMetaTemplate({
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
-                          setHeaderValue(file.name);
                           setHeaderPreviewUrl(URL.createObjectURL(file));
+                          if (headerType === "IMAGE") {
+                            const reader = new FileReader();
+                            reader.onload = async () => {
+                              try {
+                                const resp = await fetch("/api/upload-media", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    filename: file.name,
+                                    dataUrl: reader.result,
+                                  }),
+                                });
+                                if (resp.ok) {
+                                  const { url } = await resp.json();
+                                  setHeaderValue(url);
+                                  return;
+                                }
+                              } catch {
+                                // fallback below
+                              }
+                              setHeaderValue(file.name);
+                            };
+                            reader.readAsDataURL(file);
+                          } else {
+                            setHeaderValue(file.name);
+                          }
                         }}
                       />
                       <button
@@ -1035,11 +1056,35 @@ export default function CreateMetaTemplate({
                       disabled={!draftBtnText.trim() || buttons.length >= 3}
                       onClick={() => {
                         if (!draftBtnText.trim() || buttons.length >= 3) return;
+                        const isBuiltin = draftBtnTargetId === "builtin:mostech_services";
+                        const attachedTpl = isBuiltin
+                          ? null
+                          : templates.find((t) => String(t.id) === String(draftBtnTargetId));
                         setButtons((prev) => [
                           ...prev,
-                          { type: "QUICK_REPLY", text: draftBtnText.trim(), value: "" },
+                          {
+                            type: "QUICK_REPLY",
+                            text: draftBtnText.trim(),
+                            value: "",
+                            targetTemplateId: isBuiltin
+                              ? "builtin:mostech_services"
+                              : attachedTpl
+                                ? attachedTpl.id
+                                : null,
+                            targetTemplateName: isBuiltin
+                              ? "MOSTECH Services Carousel"
+                              : attachedTpl
+                                ? attachedTpl.name
+                                : "",
+                            targetTemplateType: isBuiltin
+                              ? "carousel"
+                              : attachedTpl
+                                ? attachedTpl.template_type
+                                : "",
+                          },
                         ]);
                         setDraftBtnText("");
+                        setDraftBtnTargetId("");
                       }}
                       style={{
                         padding: "6px 14px",
@@ -1060,6 +1105,35 @@ export default function CreateMetaTemplate({
                   </div>
                   <div style={{ fontSize: 11, color: "#8696a0", marginTop: 5 }}>
                     {draftBtnText.length}/20
+                  </div>
+                  <div style={{ marginTop: 10 }}>
+                    <div style={{ fontSize: 11.5, color: "#8696a0", marginBottom: 4 }}>
+                      On button click, auto-send Template / Carousel (optional)
+                    </div>
+                    <select
+                      value={draftBtnTargetId}
+                      onChange={(e) => setDraftBtnTargetId(e.target.value)}
+                      style={{
+                        width: "100%",
+                        background: "#0d1417",
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: 8,
+                        padding: "8px 10px",
+                        color: "#e9edef",
+                        fontSize: 12.5,
+                        outline: "none",
+                      }}
+                    >
+                      <option value="">None (just Quick Reply)</option>
+                      <option value="builtin:mostech_services">
+                        MOSTECH Services Carousel (Built-in)
+                      </option>
+                      {templates.map((t) => (
+                        <option key={t.id} value={String(t.id)}>
+                          {t.name} ({t.template_type === "carousel" ? "Carousel" : "Template"})
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               )}
@@ -1146,10 +1220,23 @@ export default function CreateMetaTemplate({
                         fontSize: 12.5,
                       }}
                     >
-                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                         <span style={{ fontSize: 10.5, fontWeight: 700, color: "#00a878" }}>{b.type}</span>
                         <span style={{ color: "#e9edef", fontWeight: 600 }}>{b.text}</span>
                         {b.value && <span style={{ color: "#8696a0", fontSize: 11.5 }}>{b.value}</span>}
+                        {b.targetTemplateId && (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              color: "#93c5fd",
+                              background: "rgba(59,130,246,0.15)",
+                              padding: "2px 8px",
+                              borderRadius: 6,
+                            }}
+                          >
+                            → Sends: {b.targetTemplateName || `#${b.targetTemplateId}`}
+                          </span>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -1769,7 +1856,7 @@ export default function CreateMetaTemplate({
               <input
                 value={sendPhone}
                 onChange={(e) => setSendPhone(e.target.value)}
-                placeholder="+918590301089"
+                placeholder="+971501234567"
                 style={inputStyle}
               />
             </div>

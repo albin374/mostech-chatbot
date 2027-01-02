@@ -352,14 +352,14 @@ export default function ContactsCampaigns({
                 <input
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Name (e.g. Albin)"
+                  placeholder="Name"
                   style={inputStyle}
                 />
                 <input
                   required
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder="WhatsApp Phone (e.g. +918590301089)"
+                  placeholder="WhatsApp Phone (e.g. +971501234567)"
                   style={inputStyle}
                 />
                 <select

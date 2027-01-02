@@ -519,7 +519,26 @@ async function sendInteractiveTemplate({
   const quickReplies = (buttons || []).filter((b) => b.type === "QUICK_REPLY" && b.text);
   const urlBtn = (buttons || []).find((b) => b.type === "URL" && b.text);
 
-  // If no interactive buttons (or only phone CTA), send as formatted text
+  let headerImage = null;
+  if (headerType === "IMAGE" && String(headerValue || "").trim()) {
+    try {
+      headerImage = await resolveImageMedia(headerValue.trim());
+    } catch (uploadErr) {
+      const errMsg =
+        uploadErr.response?.data?.error?.error_user_msg ||
+        uploadErr.response?.data?.error?.message ||
+        uploadErr.message;
+      console.error("[WhatsApp] Image upload failed:", errMsg);
+      return {
+        deliveredViaMeta: false,
+        waMessageId: `local_${Date.now()}`,
+        resolvedBody,
+        error: `Image upload failed: ${errMsg}`,
+      };
+    }
+  }
+
+  // If no interactive buttons (or only phone CTA), send as image+caption or formatted text
   if (quickReplies.length === 0 && !urlBtn) {
     const fullText = [
       headerType === "TEXT" && headerValue ? `*${headerValue}*` : "",
@@ -528,6 +547,43 @@ async function sendInteractiveTemplate({
     ]
       .filter(Boolean)
       .join("\n\n");
+
+    if (headerImage) {
+      try {
+        const response = await axios.post(
+          `https://graph.facebook.com/v21.0/${phoneNumberId}/messages`,
+          {
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to: normalizePhone(to),
+            type: "image",
+            image: { ...headerImage, caption: fullText.slice(0, 1024) },
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            timeout: 10000,
+          }
+        );
+        const waMessageId = response.data?.messages?.[0]?.id || `meta_${Date.now()}`;
+        return { deliveredViaMeta: true, waMessageId, resolvedBody: fullText };
+      } catch (err) {
+        const metaErr =
+          err.response?.data?.error?.error_user_msg ||
+          err.response?.data?.error?.message ||
+          err.message;
+        console.error("[WhatsApp] Image message send failed:", metaErr);
+        return {
+          deliveredViaMeta: false,
+          waMessageId: `local_${Date.now()}`,
+          resolvedBody: fullText,
+          error: metaErr,
+        };
+      }
+    }
+
     const res = await sendWhatsAppText(to, fullText);
     return { ...res, resolvedBody: fullText };
   }
@@ -535,7 +591,9 @@ async function sendInteractiveTemplate({
   const interactive = {
     body: { text: resolvedBody.slice(0, 1024) },
   };
-  if (headerType === "TEXT" && headerValue.trim()) {
+  if (headerImage) {
+    interactive.header = { type: "image", image: headerImage };
+  } else if (headerType === "TEXT" && headerValue.trim()) {
     interactive.header = { type: "text", text: headerValue.trim().slice(0, 60) };
   }
   if (footerText.trim()) {
@@ -548,7 +606,12 @@ async function sendInteractiveTemplate({
       buttons: quickReplies.slice(0, 3).map((b, idx) => ({
         type: "reply",
         reply: {
-          id: `tpl_btn_${idx}_${Date.now()}`,
+          id:
+            b.targetTemplateId === "builtin:mostech_services"
+              ? `tpl_builtin_mostech_services_${idx}_${Date.now()}`
+              : b.targetTemplateId
+                ? `tpl_send_${b.targetTemplateId}_${idx}_${Date.now()}`
+                : `tpl_btn_${idx}_${Date.now()}`,
           title: b.text.trim().slice(0, 20),
         },
       })),
@@ -615,10 +678,28 @@ async function uploadMediaFileToMeta(localPath) {
     form,
     {
       headers: { Authorization: `Bearer ${token}` },
-      timeout: 15000,
+      timeout: 60000,
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
     }
   );
   return response.data?.id;
+}
+
+async function resolveImageMedia(imageUrl) {
+  const url = String(imageUrl || "").trim();
+  if (!url) return null;
+  if (url.startsWith("/uploads/")) {
+    const localFile = path.join(__dirname, url.replace(/^\//, ""));
+    if (fs.existsSync(localFile)) {
+      return { id: await uploadMediaFileToMeta(localFile) };
+    }
+    return null;
+  }
+  if (url.startsWith("http")) {
+    return { link: url };
+  }
+  return null;
 }
 
 async function sendInteractiveCarousel({
@@ -653,15 +734,7 @@ async function sendInteractiveCarousel({
         cardBody = cardBody.split(k).join(String(v || k));
       }
 
-      const headerImage = {};
-      if (c.imageUrl && c.imageUrl.startsWith("/uploads/")) {
-        const localFile = path.join(__dirname, c.imageUrl.replace(/^\//, ""));
-        if (fs.existsSync(localFile)) {
-          headerImage.id = await uploadMediaFileToMeta(localFile);
-        }
-      } else if (c.imageUrl && c.imageUrl.startsWith("http")) {
-        headerImage.link = c.imageUrl;
-      }
+      const headerImage = (await resolveImageMedia(c.imageUrl)) || {};
 
       const firstBtn = (c.buttons || [])[0];
       const action =

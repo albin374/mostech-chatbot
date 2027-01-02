@@ -514,7 +514,7 @@ export default function WhatsAppForms({
                   required
                   value={sendPhone}
                   onChange={(e) => setSendPhone(e.target.value)}
-                  placeholder="+918590301089"
+                  placeholder="+971501234567"
                   style={fieldInputStyle}
                 />
               </div>
